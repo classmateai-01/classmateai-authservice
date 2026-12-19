@@ -9,10 +9,12 @@ const passport = require('./config/passport');
 const { pool } = require('./config/db');
 
 // Route modules
-const authRoutes = require('./routes/auth.routes');
-const oauthRoutes = require('./routes/oauth.routes');
-const adminRoutes = require('./routes/admin.routes');
-const errorHandler = require('./middlewares/error.middleware');
+const authRoutes          = require('./routes/auth.routes');
+const oauthRoutes         = require('./routes/oauth.routes');
+const adminRoutes         = require('./routes/admin.routes');
+const instituteAuthRoutes = require('./routes/instituteAuth.routes');
+const instituteRoutes     = require('./routes/institute.routes');
+const errorHandler        = require('./middlewares/error.middleware');
 
 const app = express();
 
@@ -27,22 +29,8 @@ app.set('trust proxy', 1);
 // comma-separated origins, e.g. "https://classmateai.co.in,https://www.classmateai.co.in".
 // The production domain is always whitelisted so a missing/misconfigured env
 // var in Cloud Run can't silently turn into a CORS failure.
-const envOrigins = [process.env.FRONTEND_URL, process.env.FRONTEND_URLS]
-  .filter(Boolean)
-  .flatMap((value) => value.split(','))
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
-const productionOrigins = ['https://classmateai.co.in', 'https://www.classmateai.co.in'];
-const devOrigins = ['http://localhost:3000', 'http://localhost:3001'];
-
-const allowedOrigins = Array.from(
-  new Set([
-    ...envOrigins,
-    ...productionOrigins,
-    ...(process.env.NODE_ENV === 'production' ? [] : devOrigins),
-  ])
-);
+const { getAllowedOrigins } = require('./utils/frontendUrl');
+const allowedOrigins = getAllowedOrigins();
 
 app.use(
   cors({
@@ -108,6 +96,21 @@ app.use('/auth', oauthRoutes);
 
 // Super admin dashboard API — role-gated inside admin.routes.js
 app.use('/api/admin', adminRoutes);
+
+// ── Institute multi-tenant system ─────────────────────────────────────────────
+// POST /api/institute/register          — public institute registration
+// POST /api/institute/auth/login        — unified login (all roles)
+// POST /api/institute/auth/verify-otp   — OTP step
+// POST /api/institute/auth/refresh      — token refresh
+// GET  /api/institute/auth/me           — current member profile
+app.use('/api/institute', instituteAuthRoutes);
+
+// GET  /api/institute                   — list all (super_admin)
+// GET  /api/institute/:id               — institute profile
+// POST /api/institute/:id/departments   — manage departments
+// POST /api/institute/:id/members       — manage members (faculty/student/parent)
+// POST /api/institute/:id/parent-links  — link parent ↔ student
+app.use('/api/institute', instituteRoutes);
 
 // ─── Health check ─────────────────────────────────────────────────────────────
 app.get('/health', (req, res) => {

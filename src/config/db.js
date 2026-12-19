@@ -1,10 +1,11 @@
 const { Pool } = require('pg');
 
+const isLocal = !process.env.DATABASE_URL?.includes('.neon.tech') &&
+                 !process.env.DATABASE_URL?.includes('34.46.96');
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: {
-    rejectUnauthorized: false, // Required for Neon PostgreSQL
-  },
+  ssl: isLocal ? false : { rejectUnauthorized: false },
   // Without this, a firewalled/unreachable DB host can leave a connection
   // attempt hanging far longer than any reasonable startup check should wait
   // (OS-level TCP timeouts run well past a minute) instead of failing fast

@@ -1,9 +1,14 @@
 const { generateAccessToken, generateRefreshToken } = require('../utils/jwt');
+const { resolveFrontendUrl } = require('../utils/frontendUrl');
 
-// FRONTEND_URL may be a comma-separated list (for CORS) — a redirect target
-// can only point at one place, so use the first entry.
-const getFrontendUrl = () =>
-  (process.env.FRONTEND_URL || 'http://localhost:3000').split(',')[0].trim();
+/**
+ * Resolve the post-OAuth frontend origin.
+ * Prefer the origin the user started from (stored on the session as
+ * oauthReturnTo) so a Vite port mismatch cannot bounce them to a different
+ * host after Google sign-in. Falls back to FRONTEND_URL.
+ */
+const frontendUrlFor = (req) =>
+  resolveFrontendUrl(req.session?.oauthReturnTo);
 
 /**
  * OAuth Callback Handler
@@ -20,11 +25,10 @@ const getFrontendUrl = () =>
 const handleCallback = (req, res) => {
   try {
     const user = req.user;
+    const frontendURL = frontendUrlFor(req);
 
     if (!user) {
-      return res.redirect(
-        `${getFrontendUrl()}/login?error=auth_failed`
-      );
+      return res.redirect(`${frontendURL}/?error=auth_failed`);
     }
 
     // Generate JWT pair
@@ -39,15 +43,14 @@ const handleCallback = (req, res) => {
       // Clear the session cookie so the browser doesn't keep it
       res.clearCookie('connect.sid');
 
-      const frontendURL = getFrontendUrl();
-      const redirectURL = `${frontendURL}?token=${encodeURIComponent(accessToken)}&refreshToken=${encodeURIComponent(refreshToken)}`;
+      const redirectURL = `${frontendURL}/?token=${encodeURIComponent(accessToken)}&refreshToken=${encodeURIComponent(refreshToken)}`;
 
       return res.redirect(redirectURL);
     });
   } catch (err) {
     console.error('[OAuth] handleCallback error:', err.message);
-    const frontendURL = getFrontendUrl();
-    return res.redirect(`${frontendURL}/login?error=server_error`);
+    const frontendURL = frontendUrlFor(req);
+    return res.redirect(`${frontendURL}/?error=server_error`);
   }
 };
 
@@ -58,8 +61,8 @@ const handleCallback = (req, res) => {
  * or passport strategy throws an error).
  */
 const handleFailure = (req, res) => {
-  const frontendURL = getFrontendUrl();
-  return res.redirect(`${frontendURL}/login?error=google_auth_failed`);
+  const frontendURL = frontendUrlFor(req);
+  return res.redirect(`${frontendURL}/?error=google_auth_failed`);
 };
 
 module.exports = { handleCallback, handleFailure };
